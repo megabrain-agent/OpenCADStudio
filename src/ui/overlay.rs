@@ -308,6 +308,19 @@ pub(crate) fn pick_box_aperture_px(value: i32) -> f32 {
     pick_box_half_px(value).max(1.0)
 }
 
+// Preserve the existing MSY web hardware-cursor patch on the new release.
+pub(crate) const SYSTEM_CROSSHAIR: bool = cfg!(target_arch = "wasm32");
+
+fn system_crosshair_interaction(bg: [f32; 4]) -> mouse::Interaction {
+    if !SYSTEM_CROSSHAIR {
+        mouse::Interaction::Hidden
+    } else if crate::ui::style::common::canvas_is_light(bg) {
+        mouse::Interaction::Cell
+    } else {
+        mouse::Interaction::Crosshair
+    }
+}
+
 /// What a crosshair paints around the pointer, in canvas pixels.
 pub(super) struct CrosshairMarks {
     /// One entry per axis: the outward and the inward segment.
@@ -2393,7 +2406,7 @@ impl canvas::Program<Message> for SelectionCanvas {
         // through to a sibling — `Hidden` is the explicit "no cursor"
         // signal that actually suppresses the OS arrow.
         if cursor.is_over(bounds) && self.crosshair.cursor_type == CursorType::Crosshair {
-            mouse::Interaction::Hidden
+            system_crosshair_interaction(self.crosshair_bg)
         } else {
             mouse::Interaction::default()
         }
@@ -3345,7 +3358,7 @@ impl canvas::Program<Message> for SelectionCanvas {
                     // The arms stay only for the normal (non-pending) cursor: a
                     // waiting pick shows the box alone, regardless of the UCS
                     // rotation, so the square is unmistakable.
-                    let marks = crosshair_marks(
+                    let mut marks = crosshair_marks(
                         cp,
                         sq,
                         arm,
@@ -3353,8 +3366,12 @@ impl canvas::Program<Message> for SelectionCanvas {
                         self.crosshair.snap_angle_deg,
                         point_mode,
                         pick_pending,
-                        self.crosshair.hide_arms,
+                        self.crosshair.hide_arms || SYSTEM_CROSSHAIR,
                     );
+                    if SYSTEM_CROSSHAIR && !pick_pending {
+                        marks.pickbox = None;
+                        marks.dot = None;
+                    }
                     for [outward, inward] in &marks.arms {
                         let arms = canvas::Path::new(|path| {
                             path.move_to(outward.0);
