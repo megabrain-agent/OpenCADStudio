@@ -527,6 +527,19 @@ pub fn render_plot_pdf_bytes(
     render_pdf_bytes_impl(pages, plot_style, true, None)
 }
 
+fn current_system_time() -> std::time::SystemTime {
+    // `SystemTime::now` panics on wasm32-unknown-unknown.
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        std::time::SystemTime::now()
+    }
+    #[cfg(target_arch = "wasm32")]
+    {
+        let ms = js_sys::Date::now().max(0.0) as u64;
+        std::time::UNIX_EPOCH + std::time::Duration::from_millis(ms)
+    }
+}
+
 fn render_pdf_bytes_impl(
     pages: &[PdfPageInput],
     plot_style: Option<&PlotStyleTable>,
@@ -534,7 +547,7 @@ fn render_pdf_bytes_impl(
     title: Option<&str>,
 ) -> Result<Vec<u8>, String> {
     let mut lo = render_pdf_document(pages, plot_style, FontEmbedding::Subset)?;
-    set_document_info(&mut lo, title, std::time::SystemTime::now());
+    set_document_info(&mut lo, title, current_system_time());
     let precise = if include_geopdf {
         crate::output::geopdf_export::apply_metadata(&mut lo, pages)?
     } else {
